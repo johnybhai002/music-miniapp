@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Music Search</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #1c1c1e;
+      --surface-2: #2c2c2e;
+      --text: #ffffff;
+      --muted: #8e8e93;
+      --accent: #0a84ff;
+      --border: rgba(255, 255, 255, 0.09);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    body {
+      padding-bottom: calc(118px + var(--safe-bottom));
+    }
+
+    /* Sticky Search Bar */
+    .search-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      padding: 10px 14px 10px;
+      background: rgba(0, 0, 0, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .search-box svg {
+      width: 18px;
+      height: 18px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .search-box input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 15.5px;
+      user-select: text;
+    }
+
+    .search-box input::placeholder {
+      color: var(--muted);
+    }
+
+    .clear-btn {
+      display: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #3a3a3c;
+      color: #fff;
+      border: none;
+      font-size: 13px;
+      line-height: 20px;
+      text-align: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+    }
+
+    .clear-btn.show {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Section Header */
+    .section {
+      margin-top: 12px;
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 14px 10px;
+    }
+
+    .sec-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      cursor: pointer;
+    }
+
+    .sec-title .chev {
+      color: var(--muted);
+      font-size: 20px;
+      font-weight: 500;
+    }
+
+    .region-btn {
+      background: transparent;
+      border: none;
+      color: var(--accent);
+      font-size: 15px;
+      font-weight: 500;
+      padding: 4px 2px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Popular Horizontal Columns (4 rows per column) */
+    .popular-scroller {
+      display: flex;
+      gap: 14px;
+      overflow-x: auto;
+      padding: 0 14px 6px;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+    .popular-scroller::-webkit-scrollbar { display: none; }
+
+    .pop-col {
+      min-width: calc(100vw - 44px);
+      max-width: 350px;
+      flex-shrink: 0;
+      scroll-snap-align: start;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .track-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 3px 0;
+    }
+
+    .art-wrap {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      border-radius: 9px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: var(--surface);
+      cursor: pointer;
+    }
+
+    .art-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .art-play {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.36);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .art-wrap.playing .art-play,
+    .art-wrap:active .art-play {
+      opacity: 1;
+    }
+
+    .art-play svg {
+      width: 20px;
+      height: 20px;
+      fill: #fff;
+    }
+
+    .rank {
+      width: 18px;
+      text-align: center;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+
+    .track-meta {
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+
+    .track-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+
+    .track-artist {
+      font-size: 13px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .icon-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: none;
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.12s;
+      padding: 0;
+    }
+
+    .icon-circle:active {
+      transform: scale(0.9);
+      background: var(--surface-2);
+    }
+
+    .icon-circle.muted {
+      color: var(--muted);
+    }
+
+    .icon-circle.saved {
+      color: #30d158;
+    }
+
+    .icon-circle svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    /* Album Cards Carousel (New Music & Today's Hits) */
+    .card-scroller {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding: 0 14px 8px;
+      scrollbar-width: none;
+    }
+    .card-scroller::-webkit-scrollbar { display: none; }
+
+    .album-card {
+      width: 142px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .album-cover {
+      position: relative;
+      width: 142px;
+      height: 142px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .album-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .card-dl {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .card-dl svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-top: 7px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-artist {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Vertical List (Search results, Playlists, See All, Radar) */
+    .v-list {
+      padding: 4px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sub-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px 10px;
+    }
+
+    .back-pill {
+      background: var(--surface);
+      color: var(--text);
+      border: none;
+      border-radius: 20px;
+      padding: 6px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Radar Artist Chips */
+    .radar-box {
+      padding: 6px 14px 10px;
+    }
+
+    .radar-input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .radar-input-row input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 14.5px;
+      outline: none;
+      user-select: text;
+    }
+
+    .radar-add-btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 0 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 20px;
+      padding: 6px 12px;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .chip.followed {
+      background: rgba(10, 132, 255, 0.18);
+      border-color: rgba(10, 132, 255, 0.45);
+      color: #64b5ff;
+    }
+
+    /* Empty State & Shimmer */
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 46px 24px;
+      font-size: 14.5px;
+      line-height: 1.5;
+    }
+
+    .empty strong {
+      color: var(--text);
+      display: block;
+      font-size: 17px;
+      margin-bottom: 6px;
+    }
+
+    .skel {
+      background: linear-gradient(90deg, #161618 25%, #242428 50%, #161618 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+      border-radius: 10px;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Mini Preview Player Bar */
+    .mini-player {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: calc(82px + var(--safe-bottom));
+      z-index: 45;
+      background: rgba(28, 28, 30, 0.94);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 8px 10px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+    }
+
+    .mini-player.show {
+      display: flex;
+    }
+
+    .mini-player img {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .mini-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .mini-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Floating Glass Bottom Pill Nav */
+    .bottom-nav-wrap {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: calc(12px + var(--safe-bottom));
+      z-index: 50;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      padding: 0 16px;
+    }
+
+    .bottom-nav {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 360px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 5px;
+      border-radius: 34px;
+      background: rgba(34, 34, 38, 0.78);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: rgba(255, 255, 255, 0.85);
+      border-radius: 28px;
+      padding: 7px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.18s, color 0.18s;
+    }
+
+    .nav-btn svg {
+      width: 21px;
+      height: 21px;
+    }
+
+    .nav-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: var(--accent);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(38, 38, 42, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #fff;
+      padding: 8px 15px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 99;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Search Bar -->
+  <div class="search-wrap" id="searchWrap">
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="M20 20l-3.5-3.5"></path>
+      </svg>
+      <input id="searchInput" type="search" placeholder="Title, artist or a line" autocomplete="off" />
+      <button id="clearBtn" class="clear-btn" aria-label="Clear">×</button>
+    </div>
+  </div>
+
+  <!-- Tab 1: Search / Home -->
+  <main id="tabSearch">
+    <!-- Live Search Results -->
+    <div id="searchResultsBox" class="hidden">
+      <div class="sec-head">
+        <div class="sec-title" style="font-size:18px;">Search Results</div>
+      </div>
+      <div id="searchList" class="v-list"></div>
+    </div>
+
+    <!-- See All Overlay -->
+    <div id="seeAllBox" class="hidden">
+      <div class="sub-header">
+        <button class="back-pill" id="seeAllBack">← Back</button>
+        <div id="seeAllTitle" style="font-size:19px;font-weight:700;"></div>
+      </div>
+      <div id="seeAllList" class="v-list"></div>
+    </div>
+
+    <!-- Home Sections -->
+    <div id="homeFeed">
+      <!-- Popular -->
+      <section class="section">
+        <div class="sec-head">
+          <div class="sec-title" data-seeall="popular">Popular <span class="chev">›</span></div>
+          <button class="region-btn" id="regionToggle">India</button>
+        </div>
+        <div class="popular-scroller" id="popularScroller"></div>
+      </section>
+
+      <!-- New Music -->
+      <section class="section">
+        <div class="sec-head">
+          <div class="sec-title" data-seeall="new">New Music <span class="chev">›</span></div>
+        </div>
+        <div class="card-scroller" id="newMusicScroller"></div>
+      </section>
+
+      <!-- Today's Hits -->
+      <section class="section">
+        <div class="sec-head">
+          <div class="sec-title" data-seeall="hits">Today's hits <span class="chev">›</span></div>
+        </div>
+        <div class="card-scroller" id="hitsScroller"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Tab 2: Playlists -->
+  <main id="tabPlaylists" class="hidden">
+    <div class="sec-head" style="padding-top:14px;">
+      <div class="sec-title">Playlists</div>
+      <span id="plCount" style="color:var(--muted);font-size:13.5px;">0 songs</span>
+    </div>
+    <div id="playlistList" class="v-list"></div>
+  </main>
+
+  <!-- Tab 3: Release Radar -->
+  <main id="tabRadar" class="hidden">
+    <div class="sec-head" style="padding-top:14px;">
+      <div class="sec-title">Release Radar</div>
+      <button class="region-btn" id="radarRefreshBtn">Refresh</button>
+    </div>
+    <div class="radar-box">
+      <div class="radar-input-row">
+        <input id="artistInput" type="text" placeholder="Follow artist (e.g. Arijit Singh)" />
+        <button class="radar-add-btn" id="artistAddBtn">Follow</button>
+      </div>
+      <div id="followedChips" class="chip-wrap"></div>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px;">Suggested Indian Artists:</div>
+      <div id="suggestedChips" class="chip-wrap"></div>
+    </div>
+    <div id="radarTracks" class="v-list"></div>
+  </main>
+
+  <!-- Mini Audio Preview Player -->
+  <div class="mini-player" id="miniPlayer">
+    <img id="mpCover" src="" alt="" />
+    <div class="mini-info">
+      <div class="mini-title" id="mpTitle"></div>
+      <div class="mini-sub" id="mpArtist">30s preview</div>
+    </div>
+    <button class="icon-circle" id="mpPlayBtn" aria-label="Play/Pause"></button>
+    <button class="icon-circle muted" id="mpSaveBtn" aria-label="Save"></button>
+    <button class="icon-circle" id="mpDlBtn" aria-label="Download"></button>
+  </div>
+
+  <!-- Floating Glass Bottom Navigation -->
+  <div class="bottom-nav-wrap">
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="M20 20l-3.5-3.5"></path>
+        </svg>
+        <span>Search</span>
+      </button>
+      <button class="nav-btn" data-tab="playlists">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+          <path d="M4 7h12M4 12h12M4 17h8"></path>
+          <path d="M18 14v5M15.5 16.5h5"></path>
+        </svg>
+        <span>Playlists</span>
+      </button>
+      <button class="nav-btn" data-tab="radar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="2.2"></circle>
+          <path d="M8.5 8.5a5 5 0 0 1 7 0M15.5 15.5a5 5 0 0 1-7 0"></path>
+          <path d="M5.5 5.5a9 9 0 0 1 13 0M18.5 18.5a9 9 0 0 1-13 0"></path>
+        </svg>
+        <span>Release Radar</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <audio id="previewAudio" preload="none"></audio>
+
+  <script>
+    // ======= CONFIG =======
+    const BOT_USERNAME = "ytpromusicsearch_bot"; // Apne bot ka exact username (bina @ ke)
+    const SUGGESTED_ARTISTS = [
+      "Arijit Singh", "Pritam", "Diljit Dosanjh", "Shreya Ghoshal",
+      "Atif Aslam", "Karan Aujla", "Anirudh", "Honey Singh"
+    ];
+
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try { tg.setHeaderColor("#000000"); tg.setBackgroundColor("#000000"); } catch (_) {}
+    }
+
+    // State
+    let currentRegion = "IN"; // Default: India ("IN" | "US")
+    let currentTab = "search";
+    let feedData = { popular: [], new: [], hits: [] };
+    let playlist = [];
+    let radarArtists = [];
+    let currentTrack = null;
+    let isPlaying = false;
+    let searchTimer = null;
+
+    const audio = document.getElementById("previewAudio");
+
+    // SVG Icons
+    const ICON_DL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12"></path><path d="M7 11l5 5 5-5"></path></svg>`;
+    const ICON_PLAY = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
+    const ICON_PAUSE = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>`;
+    const ICON_PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
+    const ICON_CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>`;
+    const ICON_TRASH = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>`;
+
+    function haptic(type = "light") {
+      try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(type); } catch (_) {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function esc(str) {
+      return String(str || "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    // ======= Telegram CloudStorage + localStorage Sync =======
+    function storageGet(key, fallback, cb) {
+      const localVal = () => {
+        try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; }
+        catch { return fallback; }
+      };
+      if (tg && tg.CloudStorage) {
+        tg.CloudStorage.getItem(key, (err, val) => {
+          if (!err && val) {
+            try { cb(JSON.parse(val)); return; } catch {}
+          }
+          cb(localVal());
+        });
+      } else {
+        cb(localVal());
+      }
+    }
+
+    function storageSet(key, val) {
+      const str = JSON.stringify(val);
+      try { localStorage.setItem(key, str); } catch {}
+      if (tg && tg.CloudStorage) {
+        try { tg.CloudStorage.setItem(key, str); } catch {}
+      }
+    }
+
+    // ======= Safe Deep-Link Encoder for Bot Download =======
+    function encodeStartPayload(title, artist) {
+      const cleanTitle = (title || "").replace(/[\(\[\{].*?[\)\]\}]/g, " ").replace(/\s+/g, " ").trim();
+      const cleanArtist = (artist || "").split(/[,&]/)[0].trim();
+      let raw = `${cleanTitle} ${cleanArtist}`.replace(/\s+/g, " ").trim() || "song";
+      const enc = new TextEncoder();
+      const chars = Array.from(raw);
+      while (chars.length > 1 && enc.encode(chars.join("")).length > 42) {
+        chars.pop();
+      }
+      const bytes = enc.encode(chars.join("").trim());
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      return "p_" + b64;
+    }
+
+    function downloadInChat(track) {
+      haptic("medium");
+      const payload = encodeStartPayload(track.title, track.artist);
+      const url = `https://t.me/${BOT_USERNAME}?start=${payload}`;
+      showToast("Sending to Telegram chat...");
+      if (tg && tg.openTelegramLink) {
+        tg.openTelegramLink(url);
+        setTimeout(() => { try { tg.close(); } catch (_) {} }, 250);
+      } else {
+        window.open(url, "_blank");
+      }
+    }
+
+    // ======= Free iTunes Data Engine (Fetch + JSONP Fallback) =======
+    function jsonp(url) {
+      return new Promise((resolve, reject) => {
+        const cbName = "itcb_" + Math.random().toString(36).slice(2, 9);
+        const script = document.createElement("script");
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error("timeout"));
+        }, 9000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          delete window[cbName];
+          script.remove();
+        }
+
+        window[cbName] = (data) => { cleanup(); resolve(data); };
+        script.onerror = () => { cleanup(); reject(new Error("jsonp error")); };
+        script.src = url + (url.includes("?") ? "&" : "?") + "callback=" + cbName;
+        document.body.appendChild(script);
+      });
+    }
+
+    async function itunesSearch(term, country = currentRegion, limit = 20) {
+      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=${country}&media=music&entity=song&limit=${limit}`;
+      let data;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error("http");
+        data = await r.json();
+      } catch {
+        data = await jsonp(url);
+      }
+      const seen = new Set();
+      return (data.results || [])
+        .filter(x => x.trackName && x.artistName)
+        .map(x => ({
+          id: String(x.trackId || Math.random()),
+          title: x.trackName,
+          artist: x.artistName,
+          cover: (x.artworkUrl100 || "").replace("100x100bb", "300x300bb"),
+          preview: x.previewUrl || ""
+        }))
+        .filter(t => {
+          const k = (t.title + t.artist).toLowerCase();
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+    }
+
+    async function fetchTopChart(country) {
+      const cc = country.toLowerCase();
+      try {
+        const r = await fetch(`https://itunes.apple.com/${cc}/rss/topsongs/limit=20/json`);
+        if (!r.ok) throw new Error("rss");
+        const data = await r.json();
+        const entries = (data.feed && data.feed.entry) || [];
+        const list = entries.map(e => {
+          const links = Array.isArray(e.link) ? e.link : [e.link];
+          const aud = links.find(l => l && l.attributes && String(l.attributes.type || "").includes("audio"));
+          const imgs = e["im:image"] || [];
+          const rawImg = (imgs[2] && imgs[2].label) || (imgs[0] && imgs[0].label) || "";
+          return {
+            id: String((e.id && e.id.attributes && e.id.attributes["im:id"]) || Math.random()),
+            title: (e["im:name"] && e["im:name"].label) || "Song",
+            artist: (e["im:artist"] && e["im:artist"].label) || "",
+            cover: rawImg.replace(/\/\d+x\d+bb/, "/300x300bb"),
+            preview: aud && aud.attributes ? aud.attributes.href : ""
+          };
+        });
+        if (list.length >= 4) return list;
+      } catch (_) {}
+      const fallbackTerm = country === "IN" ? "hindi top songs" : "top global pop hits";
+      return itunesSearch(fallbackTerm, country, 20);
+    }
+
+    // ======= Preview Audio Player =======
+    function togglePreview(track) {
+      haptic("light");
+      if (currentTrack && currentTrack.id === track.id) {
+        if (isPlaying) {
+          audio.pause();
+        } else if (track.preview) {
+          audio.play().catch(() => {});
+        }
+        return;
+      }
+
+      currentTrack = track;
+      renderMiniPlayer();
+      if (!track.preview) {
+        audio.pause();
+        isPlaying = false;
+        updatePlayStates();
+        showToast("Preview nahi hai — ↓ dabakar full song download karein");
+        return;
+      }
+      audio.src = track.preview;
+      audio.play().catch(() => showToast("Tap play to listen preview"));
+    }
+
+    audio.addEventListener("play", () => { isPlaying = true; updatePlayStates(); });
+    audio.addEventListener("pause", () => { isPlaying = false; updatePlayStates(); });
+    audio.addEventListener("ended", () => { isPlaying = false; updatePlayStates(); });
+
+    function updatePlayStates() {
+      document.getElementById("mpPlayBtn").innerHTML = isPlaying ? ICON_PAUSE : ICON_PLAY;
+      document.querySelectorAll(".art-wrap").forEach(el => {
+        const active = currentTrack && el.dataset.tid === currentTrack.id && isPlaying;
+        el.classList.toggle("playing", !!active);
+        const icon = el.querySelector(".art-play");
+        if (icon) icon.innerHTML = active ? ICON_PAUSE : ICON_PLAY;
+      });
+    }
+
+    function isSaved(id) {
+      return playlist.some(t => t.id === id);
+    }
+
+    function toggleSaveTrack(track) {
+      haptic("light");
+      if (isSaved(track.id)) {
+        playlist = playlist.filter(t => t.id !== track.id);
+        showToast("Removed from Playlists");
+      } else {
+        playlist.unshift({
+          id: track.id, title: track.title, artist: track.artist,
+          cover: track.cover, preview: track.preview || ""
+        });
+        playlist = playlist.slice(0, 40);
+        showToast("Saved to Playlists!");
+      }
+      storageSet("music_pl_v1", playlist);
+      renderMiniPlayer();
+      if (currentTab === "playlists") renderPlaylists();
+    }
+
+    function renderMiniPlayer() {
+      const bar = document.getElementById("miniPlayer");
+      if (!currentTrack) { bar.classList.remove("show"); return; }
+      bar.classList.add("show");
+      document.getElementById("mpCover").src = currentTrack.cover;
+      document.getElementById("mpTitle").textContent = currentTrack.title;
+      document.getElementById("mpArtist").textContent = currentTrack.artist + (currentTrack.preview ? " • Preview" : "");
+      document.getElementById("mpPlayBtn").innerHTML = isPlaying ? ICON_PAUSE : ICON_PLAY;
+
+      const saveBtn = document.getElementById("mpSaveBtn");
+      const saved = isSaved(currentTrack.id);
+      saveBtn.innerHTML = saved ? ICON_CHECK : ICON_PLUS;
+      saveBtn.classList.toggle("saved", saved);
+      saveBtn.classList.toggle("muted", !saved);
+      document.getElementById("mpDlBtn").innerHTML = ICON_DL;
+    }
+
+    document.getElementById("mpPlayBtn").onclick = () => { if (currentTrack) togglePreview(currentTrack); };
+    document.getElementById("mpSaveBtn").onclick = () => { if (currentTrack) toggleSaveTrack(currentTrack); };
+    document.getElementById("mpDlBtn").onclick = () => { if (currentTrack) downloadInChat(currentTrack); };
+
+    // ======= Render Helpers =======
+    function createTrackRow(track, opts = {}) {
+      const row = document.createElement("div");
+      row.className = "track-row";
+      const active = currentTrack && currentTrack.id === track.id && isPlaying;
+      const saved = isSaved(track.id);
+
+      row.innerHTML = `
+        <div class="art-wrap ${active ? "playing" : ""}" data-tid="${esc(track.id)}">
+          <img src="${esc(track.cover)}" loading="lazy" alt="" />
+          <div class="art-play">${active ? ICON_PAUSE : ICON_PLAY}</div>
+        </div>
+        ${opts.rank ? `<div class="rank">${opts.rank}</div>` : ""}
+        <div class="track-meta">
+          <div class="track-name">${esc(track.title)}</div>
+          <div class="track-artist">${esc(track.artist)}</div>
+        </div>
+        <div class="row-actions">
+          ${opts.showSave ? `<button class="icon-circle ${saved ? "saved" : "muted"} save-btn" aria-label="Save">${saved ? ICON_CHECK : ICON_PLUS}</button>` : ""}
+          ${opts.showRemove ? `<button class="icon-circle muted rem-btn" aria-label="Remove">${ICON_TRASH}</button>` : ""}
+          <button class="icon-circle dl-btn" aria-label="Download">${ICON_DL}</button>
+        </div>
+      `;
+
+      row.querySelector(".art-wrap").onclick = () => togglePreview(track);
+      row.querySelector(".track-meta").onclick = () => togglePreview(track);
+      row.querySelector(".dl-btn").onclick = (e) => { e.stopPropagation(); downloadInChat(track); };
+
+      const saveBtn = row.querySelector(".save-btn");
+      if (saveBtn) {
+        saveBtn.onclick = (e) => {
+          e.stopPropagation();
+          toggleSaveTrack(track);
+          const nowSaved = isSaved(track.id);
+          saveBtn.innerHTML = nowSaved ? ICON_CHECK : ICON_PLUS;
+          saveBtn.classList.toggle("saved", nowSaved);
+          saveBtn.classList.toggle("muted", !nowSaved);
+        };
+      }
+
+      const remBtn = row.querySelector(".rem-btn");
+      if (remBtn) {
+        remBtn.onclick = (e) => {
+          e.stopPropagation();
+          toggleSaveTrack(track);
+        };
+      }
+      return row;
+    }
+
+    function renderSkeletons() {
+      const pop = document.getElementById("popularScroller");
+      pop.innerHTML = `<div class="pop-col">${Array(4).fill(0).map(() => `
+        <div class="track-row">
+          <div class="skel" style="width:48px;height:48px;"></div>
+          <div style="flex:1;">
+            <div class="skel" style="height:14px;width:72%;margin-bottom:7px;"></div>
+            <div class="skel" style="height:11px;width:45%;"></div>
+          </div>
+          <div class="skel" style="width:34px;height:34px;border-radius:50%;"></div>
+        </div>`).join("")}</div>`;
+
+      const cardSkel = Array(4).fill(0).map(() => `
+        <div class="album-card">
+          <div class="skel" style="width:142px;height:142px;border-radius:12px;"></div>
+          <div class="skel" style="height:13px;width:80%;margin-top:8px;"></div>
+          <div class="skel" style="height:11px;width:55%;margin-top:5px;"></div>
+        </div>`).join("");
+      document.getElementById("newMusicScroller").innerHTML = cardSkel;
+      document.getElementById("hitsScroller").innerHTML = cardSkel;
+    }
+
+    function renderPopular(tracks) {
+      const el = document.getElementById("popularScroller");
+      el.innerHTML = "";
+      for (let i = 0; i < tracks.length; i += 4) {
+        const col = document.createElement("div");
+        col.className = "pop-col";
+        tracks.slice(i, i + 4).forEach((t, idx) => {
+          col.appendChild(createTrackRow(t, { rank: i + idx + 1 }));
+        });
+        el.appendChild(col);
+      }
+    }
+
+    function renderCards(containerId, tracks) {
+      const el = document.getElementById(containerId);
+      el.innerHTML = "";
+      tracks.forEach(t => {
+        const card = document.createElement("div");
+        card.className = "album-card";
+        card.innerHTML = `
+          <div class="album-cover">
+            <img src="${esc(t.cover)}" loading="lazy" alt="" />
+            <button class="card-dl" aria-label="Download">${ICON_DL}</button>
+          </div>
+          <div class="card-title">${esc(t.title)}</div>
+          <div class="card-artist">${esc(t.artist)}</div>
+        `;
+        card.onclick = () => togglePreview(t);
+        card.querySelector(".card-dl").onclick = (e) => {
+          e.stopPropagation();
+          downloadInChat(t);
+        };
+        el.appendChild(card);
+      });
+    }
+
+    // ======= Load Home Data (India Default / Worldwide Toggle) =======
+    async function loadHomeFeed() {
+      document.getElementById("regionToggle").textContent = currentRegion === "IN" ? "India" : "Worldwide";
+      renderSkeletons();
+
+      const newQuery = currentRegion === "IN" ? "new hindi song 2026" : "new pop release 2026";
+      const hitsQuery = currentRegion === "IN" ? "bollywood hits arijit pritam" : "today hits pop chart";
+
+      const [pop, fresh, hits] = await Promise.all([
+        fetchTopChart(currentRegion).catch(() => []),
+        itunesSearch(newQuery, currentRegion, 14).catch(() => []),
+        itunesSearch(hitsQuery, currentRegion, 14).catch(() => [])
+      ]);
+
+      feedData = { popular: pop, new: fresh, hits: hits };
+      renderPopular(pop);
+      renderCards("newMusicScroller", fresh);
+      renderCards("hitsScroller", hits);
+    }
+
+    document.getElementById("regionToggle").onclick = () => {
+      haptic("light");
+      currentRegion = currentRegion === "IN" ? "US" : "IN";
+      showToast(currentRegion === "IN" ? "Region: India 🇮🇳" : "Region: Worldwide 🌍");
+      loadHomeFeed();
+    };
+
+    // ======= See All View =======
+    document.querySelectorAll("[data-seeall]").forEach(el => {
+      el.onclick = () => {
+        haptic("light");
+        const key = el.dataset.seeall;
+        const titles = { popular: `Popular • ${currentRegion === "IN" ? "India" : "Worldwide"}`, new: "New Music", hits: "Today's hits" };
+        document.getElementById("seeAllTitle").textContent = titles[key];
+        const list = document.getElementById("seeAllList");
+        list.innerHTML = "";
+        (feedData[key] || []).forEach((t, i) => {
+          list.appendChild(createTrackRow(t, { rank: key === "popular" ? i + 1 : 0, showSave: true }));
+        });
+        document.getElementById("homeFeed").classList.add("hidden");
+        document.getElementById("seeAllBox").classList.remove("hidden");
+        window.scrollTo(0, 0);
+      };
+    });
+
+    document.getElementById("seeAllBack").onclick = () => {
+      document.getElementById("seeAllBox").classList.add("hidden");
+      document.getElementById("homeFeed").classList.remove("hidden");
+    };
+
+    // ======= Live Search =======
+    const searchInput = document.getElementById("searchInput");
+    const clearBtn = document.getElementById("clearBtn");
+
+    function resetSearchUI() {
+      searchInput.value = "";
+      clearBtn.classList.remove("show");
+      document.getElementById("searchResultsBox").classList.add("hidden");
+      document.getElementById("seeAllBox").classList.add("hidden");
+      document.getElementById("homeFeed").classList.remove("hidden");
+    }
+
+    clearBtn.onclick = () => {
+      haptic("light");
+      resetSearchUI();
+      searchInput.focus();
+    };
+
+    searchInput.addEventListener("input", () => {
+      const q = searchInput.value.trim();
+      clearBtn.classList.toggle("show", q.length > 0);
+      clearTimeout(searchTimer);
+
+      if (!q) {
+        resetSearchUI();
+        return;
+      }
+
+      if (currentTab !== "search") switchTab("search");
+      document.getElementById("homeFeed").classList.add("hidden");
+      document.getElementById("seeAllBox").classList.add("hidden");
+      document.getElementById("searchResultsBox").classList.remove("hidden");
+
+      const list = document.getElementById("searchList");
+      list.innerHTML = `<div class="empty">Searching "${esc(q)}"...</div>`;
+
+      searchTimer = setTimeout(async () => {
+        try {
+          const tracks = await itunesSearch(q, currentRegion, 20);
+          list.innerHTML = "";
+          if (!tracks.length) {
+            list.innerHTML = `<div class="empty"><strong>No songs found</strong>Try another song name or artist.</div>`;
+            return;
+          }
+          tracks.forEach(t => list.appendChild(createTrackRow(t, { showSave: true })));
+        } catch {
+          list.innerHTML = `<div class="empty">Search failed. Check connection.</div>`;
+        }
+      }, 360);
+    });
+
+    // ======= Playlists Tab =======
+    function renderPlaylists() {
+      document.getElementById("plCount").textContent = `${playlist.length} songs`;
+      const list = document.getElementById("playlistList");
+      list.innerHTML = "";
+      if (!playlist.length) {
+        list.innerHTML = `<div class="empty"><strong>Your Playlist is Empty</strong>Search any song or open a track preview and tap <b>+</b> to save it here.</div>`;
+        return;
+      }
+      playlist.forEach(t => list.appendChild(createTrackRow(t, { showRemove: true })));
+    }
+
+    // ======= Release Radar Tab =======
+    function renderRadarChips() {
+      const fWrap = document.getElementById("followedChips");
+      fWrap.innerHTML = "";
+      radarArtists.forEach(name => {
+        const chip = document.createElement("button");
+        chip.className = "chip followed";
+        chip.innerHTML = `<span>${esc(name)}</span><span style="opacity:0.75;">×</span>`;
+        chip.onclick = () => {
+          haptic("light");
+          radarArtists = radarArtists.filter(a => a.toLowerCase() !== name.toLowerCase());
+          storageSet("music_radar_v1", radarArtists);
+          renderRadarChips();
+          loadRadarTracks();
+        };
+        fWrap.appendChild(chip);
+      });
+
+      const sWrap = document.getElementById("suggestedChips");
+      sWrap.innerHTML = "";
+      SUGGESTED_ARTISTS.forEach(name => {
+        if (radarArtists.some(a => a.toLowerCase() === name.toLowerCase())) return;
+        const chip = document.createElement("button");
+        chip.className = "chip";
+        chip.innerHTML = `<span>+ ${esc(name)}</span>`;
+        chip.onclick = () => addRadarArtist(name);
+        sWrap.appendChild(chip);
+      });
+    }
+
+    function addRadarArtist(rawName) {
+      const name = String(rawName || "").trim().slice(0, 36);
+      if (name.length < 2) return;
+      if (radarArtists.some(a => a.toLowerCase() === name.toLowerCase())) {
+        showToast("Already followed!");
+        return;
+      }
+      if (radarArtists.length >= 10) {
+        showToast("Max 10 artists allowed");
+        return;
+      }
+      haptic("light");
+      radarArtists.push(name);
+      storageSet("music_radar_v1", radarArtists);
+      renderRadarChips();
+      loadRadarTracks();
+      showToast(`Followed ${name}`);
+    }
+
+    async function loadRadarTracks() {
+      const list = document.getElementById("radarTracks");
+      if (!radarArtists.length) {
+        list.innerHTML = `<div class="empty"><strong>Follow Your Favourite Artists</strong>Tap any suggested artist above or type a name to see their tracks here.</div>`;
+        return;
+      }
+      list.innerHTML = `<div class="empty">Loading tracks from your artists...</div>`;
+      const batches = await Promise.all(
+        radarArtists.slice(0, 5).map(a => itunesSearch(a, "IN", 4).catch(() => []))
+      );
+      const seen = new Set();
+      const combined = [];
+      batches.flat().forEach(t => {
+        if (!seen.has(t.id)) { seen.add(t.id); combined.push(t); }
+      });
+      list.innerHTML = "";
+      if (!combined.length) {
+        list.innerHTML = `<div class="empty">No tracks found right now.</div>`;
+        return;
+      }
+      combined.slice(0, 20).forEach(t => list.appendChild(createTrackRow(t, { showSave: true })));
+    }
+
+    document.getElementById("artistAddBtn").onclick = () => {
+      const inp = document.getElementById("artistInput");
+      addRadarArtist(inp.value);
+      inp.value = "";
+    };
+    document.getElementById("radarRefreshBtn").onclick = () => { haptic("light"); loadRadarTracks(); };
+
+    // ======= Bottom Tab Switching =======
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      document.getElementById("tabSearch").classList.toggle("hidden", tab !== "search");
+      document.getElementById("tabPlaylists").classList.toggle("hidden", tab !== "playlists");
+      document.getElementById("tabRadar").classList.toggle("hidden", tab !== "radar");
+      document.getElementById("searchWrap").classList.toggle("hidden", tab !== "search");
+
+      if (tab === "playlists") renderPlaylists();
+      if (tab === "radar") { renderRadarChips(); loadRadarTracks(); }
+      window.scrollTo(0, 0);
+    }
+
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.onclick = () => { haptic("light"); switchTab(btn.dataset.tab); };
+    });
+
+    // ======= Init =======
+    storageGet("music_pl_v1", [], (pl) => { playlist = Array.isArray(pl) ? pl : []; });
+    storageGet("music_radar_v1", ["Arijit Singh", "Pritam"], (rd) => { radarArtists = Array.isArray(rd) ? rd : []; });
+    loadHomeFeed();
+  </script>
+</body>
+</html>
